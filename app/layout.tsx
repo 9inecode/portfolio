@@ -4,6 +4,8 @@ import { profile } from "@/lib/content";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://fidelgnz.tech"),
+  alternates: { canonical: "/" },
   title: `${profile.name} — Videojuegos, sistemas para negocios y páginas web`,
   description:
     "Desarrollador creativo: videojuegos, sistemas a medida para negocios y páginas web que se sienten vivas. De la idea al lanzamiento.",
@@ -19,6 +21,7 @@ export const metadata: Metadata = {
     title: `${profile.name} — Desarrollador creativo`,
     description:
       "Videojuegos, sistemas para negocios y páginas web. De la idea al lanzamiento.",
+    url: "https://fidelgnz.tech",
     type: "website",
     locale: "es_ES",
   },
