@@ -31,6 +31,40 @@ type BetaPayload = {
   submittedAt: string;
 };
 
+/**
+ * GET /api/beta → indica al formulario cómo enviar el registro.
+ * - "web3forms": el navegador envía directo a Web3Forms con la access key
+ *   (Web3Forms no permite llamadas desde servidores en su plan gratuito).
+ * - "webhook": el servidor reenvía al webhook configurado (POST /api/beta).
+ * - "local": desarrollo sin configuración; se guarda en .data/beta-signups.jsonl.
+ * - "unconfigured": producción sin proveedor configurado.
+ */
+export async function GET() {
+  const webhook = process.env.BETA_WEBHOOK_URL;
+  const web3formsKey = process.env.BETA_WEB3FORMS_KEY;
+  const isDev = process.env.NODE_ENV !== "production";
+
+  let body:
+    | { mode: "webhook" }
+    | { mode: "web3forms"; accessKey: string }
+    | { mode: "local" }
+    | { mode: "unconfigured" };
+
+  if (webhook) {
+    body = { mode: "webhook" };
+  } else if (web3formsKey) {
+    body = { mode: "web3forms", accessKey: web3formsKey };
+  } else if (isDev) {
+    body = { mode: "local" };
+  } else {
+    body = { mode: "unconfigured" };
+  }
+
+  return NextResponse.json(body, {
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
 /** Opción B: cualquier webhook que acepte POST JSON (Google Apps Script, Formspree, Make, Zapier…). */
 async function sendToWebhook(url: string, payload: BetaPayload): Promise<void> {
   const res = await fetch(url, {
@@ -41,27 +75,6 @@ async function sendToWebhook(url: string, payload: BetaPayload): Promise<void> {
   });
   if (!res.ok) {
     throw new Error(`el webhook respondió ${res.status}`);
-  }
-}
-
-/** Opción A: Web3Forms — aviso por correo sin servidor propio. */
-async function sendViaWeb3Forms(accessKey: string, payload: BetaPayload): Promise<void> {
-  const res = await fetch("https://api.web3forms.com/submit", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({
-      access_key: accessKey,
-      subject: "Nuevo registro a la beta de Yvy Maraey",
-      from_name: "Portfolio · Registro beta",
-      email: payload.email,
-      replyto: payload.email,
-      message: `Nuevo registro para la beta de ${payload.game} (${payload.submittedAt})`,
-    }),
-    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-  });
-  const json = (await res.json().catch(() => null)) as { success?: boolean } | null;
-  if (!res.ok || !json?.success) {
-    throw new Error(`Web3Forms respondió ${res.status}`);
   }
 }
 
@@ -120,19 +133,16 @@ export async function POST(request: Request) {
   };
 
   const webhook = process.env.BETA_WEBHOOK_URL;
-  const web3formsKey = process.env.BETA_WEB3FORMS_KEY;
   const isDev = process.env.NODE_ENV !== "production";
 
   try {
     if (webhook) {
       await sendToWebhook(webhook, payload);
-    } else if (web3formsKey) {
-      await sendViaWeb3Forms(web3formsKey, payload);
     } else if (isDev) {
       await saveLocally(payload);
     } else {
       console.error(
-        "[beta] Sin proveedor configurado: define BETA_WEB3FORMS_KEY o BETA_WEBHOOK_URL en las variables de entorno."
+        "[beta] Sin proveedor en servidor: define BETA_WEBHOOK_URL (o BETA_WEB3FORMS_KEY, que envía desde el navegador)."
       );
       return NextResponse.json({ error: beta.errorGeneric }, { status: 503 });
     }

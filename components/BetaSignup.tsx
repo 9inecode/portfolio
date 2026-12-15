@@ -10,6 +10,53 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 type Status = "idle" | "sending" | "success";
 
+type BetaConfig = { mode?: string; accessKey?: string };
+
+/** Envío directo desde el navegador a Web3Forms (su plan gratuito no acepta llamadas desde servidores). */
+async function submitToWeb3Forms(accessKey: string, cleanEmail: string): Promise<boolean> {
+  try {
+    const res = await fetch("https://api.web3forms.com/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        access_key: accessKey,
+        subject: "Nuevo registro a la beta de Yvy Maraey",
+        from_name: "Portfolio · Registro beta",
+        email: cleanEmail,
+        replyto: cleanEmail,
+        message: `Nuevo registro para la beta de Yvy Maraey — La Tierra Sin Mal (${new Date().toISOString()})`,
+      }),
+    });
+    const data = (await res.json().catch(() => null)) as { success?: boolean } | null;
+    return res.ok && data?.success === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Envío a nuestro endpoint (modo webhook o guardado local en desarrollo). */
+async function submitToApi(
+  cleanEmail: string,
+  website: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch("/api/beta", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: cleanEmail, website }),
+    });
+    const data = (await res.json().catch(() => null)) as
+      | { ok?: boolean; error?: string }
+      | null;
+    if (!res.ok || !data?.ok) {
+      return { ok: false, error: data?.error || beta.errorGeneric };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: beta.errorGeneric };
+  }
+}
+
 export default function BetaSignup() {
   const [email, setEmail] = useState("");
   const [website, setWebsite] = useState(""); // honeypot anti-bots
@@ -42,26 +89,31 @@ export default function BetaSignup() {
     setError("");
     setStatus("sending");
 
-    let res: Response;
+    // 1) Preguntamos al servidor cómo está configurado el registro.
+    let config: BetaConfig | null = null;
     try {
-      res = await fetch("/api/beta", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: clean, website }),
-      });
+      const res = await fetch("/api/beta", { cache: "no-store" });
+      if (res.ok) config = (await res.json()) as BetaConfig;
     } catch {
-      setStatus("idle");
-      setError(beta.errorGeneric);
-      return;
+      /* sin configuración disponible: probamos el POST normal */
     }
 
-    const data = (await res.json().catch(() => null)) as
-      | { ok?: boolean; error?: string }
-      | null;
+    // 2) Enviamos el registro.
+    let ok = false;
+    let message = beta.errorGeneric;
 
-    if (!res.ok || !data?.ok) {
+    if (config?.mode === "web3forms" && config.accessKey) {
+      // Web3Forms solo acepta envíos desde el navegador en su plan gratuito.
+      ok = await submitToWeb3Forms(config.accessKey, clean);
+    } else {
+      const result = await submitToApi(clean, website);
+      ok = result.ok;
+      if (result.error) message = result.error;
+    }
+
+    if (!ok) {
       setStatus("idle");
-      setError(data?.error || beta.errorGeneric);
+      setError(message);
       return;
     }
 

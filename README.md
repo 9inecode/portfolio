@@ -30,9 +30,11 @@ Todo el texto, proyectos, enlaces y datos de contacto viven en **`lib/content.ts
 Define **una** de estas variables en Vercel → Project → Settings → Environment Variables (y haz redeploy), o en `.env.local` para probar en local. Ver `.env.example`.
 
 **Opción A — Web3Forms (recomendada, 1 minuto):**
-1. Entra en https://web3forms.com y escribe `fidelgnzf@gmail.com`.
+1. Entra en https://web3forms.com con el correo donde quieras recibir los avisos y crea el formulario. En **Website URL** pon la URL de tu sitio en Vercel (p. ej. `https://portfolio-nictografos-projects.vercel.app`; para pruebas locales vale `localhost`).
 2. Copia la *access key* que te llega por correo.
-3. Define `BETA_WEB3FORMS_KEY=<tu clave>`. Cada registro llega como correo a tu bandeja (puedes responder directamente al interesado).
+3. Define `BETA_WEB3FORMS_KEY=<tu clave>` en Vercel y haz redeploy. Cada registro llega como correo a la bandeja de esa cuenta (puedes responder directamente al interesado).
+
+> Nota técnica: el plan gratuito de Web3Forms solo acepta envíos **desde el navegador** (rechaza llamadas de servidor con 403). Por eso `GET /api/beta` le indica al formulario que envíe directo a `https://api.web3forms.com/submit`; la clave es pública por diseño en Web3Forms.
 
 **Opción B — Webhook (Google Sheets, Formspree, Make, Zapier…):**
 Define `BETA_WEBHOOK_URL=<url>`. El endpoint hace `POST` con este JSON:
